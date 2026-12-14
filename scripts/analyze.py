@@ -115,11 +115,16 @@ def main():
     played["is_holiday"] = (played.holiday.fillna("").ne("") & played.weekday.lt(5)).astype(int)
     played["rainy"] = (played.rain_mm >= 1).astype(int)
     charts(played)
+    # shortcut: IsFull is never set on the site, so "at capacity" = within 3% of the venue's max,
+    # counted only where that ceiling is hit 3+ times (a real cap, not one record game). Upgrade with official seat counts.
+    near = played.attendance >= .97 * played.groupby("venue").attendance.transform("max")
+    hits = near.groupby(played.venue).transform("sum")
+    played["full"] = (played.is_full.astype(str) == "1") | (near & (hits >= 3))
 
     d = played.dropna(subset=["home_win_pct", "away_win_pct", "rain_mm", "temp_max"])
     model = smf.ols(FORMULA, d)
     ols = model.fit(cov_type="HC1")
-    censored = (d.loc[model.data.row_labels, "is_full"].astype(str) == "1").values
+    censored = d.loc[model.data.row_labels, "full"].values
     tb, r = tobit(model, censored)
 
     ci = np.expm1(ols.conf_int()) * 100
@@ -131,7 +136,7 @@ def main():
     keep = [k for k in coef.index if k.startswith(("C(weekday)", "C(day_night)", "is_holiday", "rainy", "temp_max", "home_win_pct", "away_win_pct"))]
     c = coef.loc[keep]
     label = {**{f"C(weekday)[T.{i}]": f"週{WD[i]}（相對週一）" for i in range(1, 7)},
-             "C(day_night)[T.N]": "夜場（相對日場）", "is_holiday": "平日國定假日", "rainy": "下雨 ≥1mm",
+             "C(day_night)[T.N]": "夜場（相對日場）", "is_holiday": "平日國定假日", "rainy": "雨量 1mm 以上",
              "temp_max": "最高溫每 +1°C", "home_win_pct": "主隊勝率 +1.0（=+100%）", "away_win_pct": "客隊勝率 +1.0"}
     fig, ax = plt.subplots(figsize=(7, 4.2))
     yy = range(len(c))
@@ -141,7 +146,6 @@ def main():
     save(fig, "coef.png")
 
     # capacity / censoring
-    played["full"] = played.is_full.astype(str) == "1"
     cap = played.groupby("venue").agg(games=("attendance", "size"), max_att=("attendance", "max"),
                                       mean_att=("attendance", "mean"), full_games=("full", "sum"))
     cap["full_rate"] = (cap.full_games / cap.games * 100).round(1)
@@ -152,14 +156,14 @@ def main():
     ax.bar(v.index, v.full_rate, color=ORANGE)
     for i, (rate, k, n) in enumerate(zip(v.full_rate, v.full_games, v.games)):
         ax.text(i, rate, f"{rate}%\n({k}/{n})", ha="center", va="bottom", fontsize=8)
-    ax.set_ylabel("官方標記「額滿」場次比例（%）"); ax.set_title("各球場額滿比例", fontsize=11)
-    ax.set_ylim(0, max(v.full_rate.max(), 1) * 1.3); save(fig, "capacity.png")
+    ax.set_ylabel("接近容量上限的場次比例（%）"); ax.set_title("各球場「碰到天花板」的比例", fontsize=11)
+    ax.set_ylim(0, max(v.full_rate.max(), 1) * 1.3 if len(v) else 1); save(fig, "capacity.png")
 
     wk = [k for k in coef.index if k.startswith("C(weekday)")]
     fig, ax = plt.subplots(figsize=(7, 3.6))
     xs = np.arange(len(wk)); w = .38
-    ax.bar(xs - w / 2, coef.loc[wk, "pct"], w, label="一般迴歸（把額滿當真實需求）", color=GREY)
-    ax.bar(xs + w / 2, coef.loc[wk, "tobit_pct"], w, label="設限迴歸（額滿=需求至少這麼多）", color=ORANGE)
+    ax.bar(xs - w / 2, coef.loc[wk, "pct"], w, label="一般迴歸（把滿場人數當真實需求）", color=GREY)
+    ax.bar(xs + w / 2, coef.loc[wk, "tobit_pct"], w, label="設限迴歸（滿場＝需求至少這麼多）", color=ORANGE)
     ax.set_xticks(xs, [f"週{WD[int(k[-2])]}" for k in wk]); ax.set_ylabel("相對週一的人數差異（%）")
     ax.legend(fontsize=8, frameon=False); ax.set_title("考慮容量上限後，熱門日的需求被低估多少", fontsize=11)
     save(fig, "censoring.png")
