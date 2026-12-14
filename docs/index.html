@@ -50,6 +50,15 @@
 
 <div id="out" class="hidden">
 <section>
+  <h2>篩選</h2>
+  <p><label for="fYear">球季：</label> <select id="fYear"></select>
+     &nbsp; <label for="fHome">主隊：</label> <select id="fHome"></select>
+     &nbsp; <label for="fVenue">球場：</label> <select id="fVenue"></select></p>
+  <p class="muted">以下所有檢核、結論、圖表與容量表都只計算符合篩選條件的場次。</p>
+  <p id="empty" role="status"></p>
+</section>
+<div id="res">
+<section>
   <h2>2. 資料檢核</h2>
   <div class="stats" id="stats"></div>
   <h3>需要追查的場次（觀眾數空白、0 或異常大）</h3>
@@ -86,11 +95,12 @@
   </ul>
 </section>
 </div>
+</div>
 </main>
 
 <script>
 const WD = ["週一","週二","週三","週四","週五","週六","週日"];
-let factors = [], chartObj = null;
+let factors = [], chartObj = null, ALL = [];
 const $ = id => document.getElementById(id);
 const fmt = n => Math.round(n).toLocaleString();
 
@@ -126,9 +136,20 @@ function run(raw) {
   const miss = need.filter(c => !(c in (raw[0] || {})));
   if (miss.length) { $("err").textContent = "缺少必要欄位：" + miss.join("、"); return; }
 
-  const all = raw.map(r => ({ ...r, att: r.attendance === "" ? NaN : +r.attendance,
+  ALL = raw.map(r => ({ ...r, att: r.attendance === "" ? NaN : +r.attendance, year: r.date.slice(0,4),
     wd: new Date(r.date + "T00:00:00").getDay() }));  // 0=Sun
-  all.forEach(r => r.wdName = WD[(r.wd + 6) % 7]);
+  ALL.forEach(r => r.wdName = WD[(r.wd + 6) % 7]);
+  for (const [id, col] of [["fYear","year"], ["fHome","home"], ["fVenue","venue"]])
+    $(id).innerHTML = `<option value="">全部</option>` + [...new Set(ALL.map(r => r[col]))].sort().map(v => `<option>${v}</option>`).join("");
+  $("out").classList.remove("hidden");
+  analyze();
+}
+
+["fYear","fHome","fVenue"].forEach(id => $(id).addEventListener("change", analyze));
+
+function analyze() {
+  const all = ALL.filter(r => (!$("fYear").value || r.year === $("fYear").value) &&
+    (!$("fHome").value || r.home === $("fHome").value) && (!$("fVenue").value || r.venue === $("fVenue").value));
 
   // data checks: blank / 0 / abnormally large per venue (Q3 + 3*IQR)
   const byVenue = {};
@@ -138,6 +159,9 @@ function run(raw) {
     const q = p => a[Math.floor(p*(a.length-1))]; hi[v] = q(.75) + 3*(q(.75)-q(.25)); }
   const anom = all.map(r => ({ r, flag: isNaN(r.att) ? "空白" : r.att === 0 ? "0" : r.att > hi[r.venue] ? "異常大" : "" })).filter(x => x.flag);
   const rows = all.filter(r => r.att > 0 && (!("status" in r) || r.status === "" || r.status === "3"));
+  $("empty").textContent = rows.length ? "" : "沒有符合篩選條件的已完賽場次，請放寬條件。";
+  $("res").classList.toggle("hidden", !rows.length);
+  if (!rows.length) return;
   const avg = rows.reduce((s,r) => s + r.att, 0) / rows.length;
 
   $("stats").innerHTML = [["總列數", all.length], ["納入分析場次", rows.length], ["平均觀眾", fmt(avg)],
@@ -161,8 +185,10 @@ function run(raw) {
     has("home_win_pct") && ["主隊賽前勝率", groupMean(rows, r => bucket(+r.home_win_pct, [.45,.55], ["<.450",".450–.550",">.550"]), ["<.450",".450–.550",">.550"])],
   ].filter(Boolean);
 
+  const keep = $("factor").selectedOptions[0]?.text;
   $("factor").innerHTML = factors.map(([t], i) => `<option value="${i}">${t}</option>`).join("");
-  draw(0);
+  $("factor").value = Math.max(0, factors.findIndex(([t]) => t === keep));
+  draw(+$("factor").value);
 
   const ranked = factors.map(([t, d]) => { const ok = d.filter(x => x.n >= 10);
       if (ok.length < 2) return null;
@@ -178,8 +204,6 @@ function run(raw) {
     $("cap").innerHTML = `<table><tr><th>球場</th><th>場次</th><th>平均</th><th>最高</th><th>額滿場次</th><th>額滿比例</th></tr>` +
       cap.map(c => `<tr><td>${c.k}</td><td>${c.n}</td><td>${fmt(c.mean)}</td><td>${fmt(c.max)}</td><td>${c.full}</td><td>${(c.rate*100).toFixed(1)}%</td></tr>`).join("") + "</table>";
   } else $("cap").innerHTML = "<p>資料中沒有 <code>is_full</code> 欄位，無法判斷額滿場次。</p>";
-
-  $("out").classList.remove("hidden");
 }
 </script>
 </body>
