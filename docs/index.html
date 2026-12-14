@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>中職觀眾人數影響因素分析</title>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<style>
+  :root { --blue:#2a6fb0; --grey:#9aa5b1; --orange:#d9822b; --ink:#1f2933; --bg:#f7f8fa; }
+  body { font-family: "Microsoft JhengHei","PingFang TC",system-ui,sans-serif; margin:0; color:var(--ink); background:var(--bg); line-height:1.6; }
+  header { background:#12355b; color:#fff; padding:24px 32px; }
+  header h1 { margin:0 0 4px; font-size:1.6rem; }
+  main { max-width:1100px; margin:0 auto; padding:24px 16px 64px; }
+  section { background:#fff; border-radius:10px; padding:20px 24px; margin-bottom:20px; box-shadow:0 1px 3px #0001; }
+  h2 { margin-top:0; font-size:1.2rem; border-left:4px solid var(--blue); padding-left:10px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:20px; }
+  .card { border:1px solid #e4e7eb; border-radius:8px; padding:12px; }
+  .stats { display:flex; flex-wrap:wrap; gap:16px; }
+  .stat { flex:1 1 140px; background:var(--bg); border-radius:8px; padding:12px; }
+  .stat b { display:block; font-size:1.5rem; color:var(--blue); }
+  table { border-collapse:collapse; width:100%; font-size:.9rem; }
+  th,td { border-bottom:1px solid #e4e7eb; padding:6px 8px; text-align:left; }
+  ol li { margin-bottom:6px; }
+  .muted { color:#616e7c; font-size:.9rem; }
+  .hidden { display:none; }
+  label.upload { display:inline-block; background:var(--blue); color:#fff; padding:10px 18px; border-radius:6px; cursor:pointer; }
+  label.upload:focus-within { outline:3px solid var(--orange); }
+  input[type=file] { position:absolute; opacity:0; width:1px; }
+  code { background:var(--bg); padding:1px 4px; border-radius:3px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>誰會進場看中職？觀眾人數影響因素分析</h1>
+  <div>上傳逐場比賽資料 CSV，自動檢核資料、畫出各因素圖表並產生結論</div>
+</header>
+<main>
+<section>
+  <h2>1. 上傳資料</h2>
+  <p><label class="upload">選擇 CSV 檔<input type="file" id="file" accept=".csv"></label>
+     &nbsp;或 <a href="sample.csv" download>下載範例 CSV（模擬資料，非官方數據）</a>
+     &nbsp;<button id="demo" type="button">直接用範例試跑</button></p>
+  <p class="muted">必要欄位：<code>date</code>（YYYY-MM-DD）、<code>venue</code>、<code>home</code>、<code>away</code>、<code>attendance</code>。
+  選用欄位：<code>day_night</code>（D/N）、<code>rain_mm</code>、<code>temp_max</code>、<code>home_win_pct</code>、<code>holiday</code>、<code>is_full</code>（1=額滿）、<code>status</code>（3=比賽結束）。
+  欄位定義見 <a href="https://github.com/CST1110/cpbl-attendance/blob/main/docs/data_dictionary.md">資料字典</a>。資料只在你的瀏覽器中處理，不會上傳到任何伺服器。</p>
+  <p id="err" role="alert" style="color:#b3261e"></p>
+</section>
+
+<div id="out" class="hidden">
+<section>
+  <h2>2. 資料檢核</h2>
+  <div class="stats" id="stats"></div>
+  <h3>需要追查的場次（觀眾數空白、0 或異常大）</h3>
+  <p class="muted">「異常大」= 超過該球場第 3 四分位數 + 3 倍四分位距。請回官網該場頁面核對原因（如閉門比賽、延賽、資料缺漏）。</p>
+  <div id="anom"></div>
+</section>
+
+<section>
+  <h2>3. 自動結論（依各因素組間差距排序）</h2>
+  <p class="muted">差距 =（平均人數最高組 − 最低組）÷ 全體平均。只計樣本數 ≥ 10 的組。這是單一因素比較，未控制其他因素；例如大巨蛋多在週末開打，球場與星期的效果會互相混在一起。</p>
+  <ol id="concl"></ol>
+</section>
+
+<section>
+  <h2>4. 各因素圖表</h2>
+  <div class="grid" id="charts"></div>
+</section>
+
+<section id="capSec">
+  <h2>5. 容量上限：熱門場次需求是否被低估？</h2>
+  <p class="muted">若某球場經常「額滿」，觀眾人數就只是需求的下限：真正想進場的人更多，只是買不到票。額滿比例越高的球場，用平均人數比較時越會低估它的熱門程度。</p>
+  <div id="cap"></div>
+</section>
+
+<section>
+  <h2>6. 這份分析不能回答什麼</h2>
+  <ul>
+    <li><b>因果</b>：圖表與結論是「相關」，不能證明辦活動「造成」人數增加。</li>
+    <li><b>促銷活動效果</b>：官網沒有標記主題日、贈品日，除非你自行在 CSV 加欄位。</li>
+    <li><b>觀眾是誰</b>：只有總人數，沒有性別、年齡、居住地、是否為季票會員。</li>
+    <li><b>額滿場的真實需求</b>：只知道「至少」這麼多人，實際想進場人數無法觀察。</li>
+    <li><b>票價、轉播、交通</b>：資料中沒有這些變數。</li>
+  </ul>
+</section>
+</div>
+</main>
+
+<script>
+const WD = ["週一","週二","週三","週四","週五","週六","週日"];
+const charts = [];
+const $ = id => document.getElementById(id);
+const fmt = n => Math.round(n).toLocaleString();
+
+$("file").addEventListener("change", e => e.target.files[0] && Papa.parse(e.target.files[0], { header:true, skipEmptyLines:true, complete:r => run(r.data) }));
+$("demo").addEventListener("click", () => Papa.parse("sample.csv", { download:true, header:true, skipEmptyLines:true, complete:r => run(r.data) }));
+
+function groupMean(rows, keyFn, order) {
+  const m = new Map();
+  for (const r of rows) { const k = keyFn(r); if (k == null || k === "") continue;
+    const g = m.get(k) || {sum:0,n:0}; g.sum += r.att; g.n++; m.set(k, g); }
+  let keys = order ? order.filter(k => m.has(k)) : [...m.keys()].sort((a,b) => m.get(b).sum/m.get(b).n - m.get(a).sum/m.get(a).n);
+  return keys.map(k => ({ k, mean:m.get(k).sum/m.get(k).n, n:m.get(k).n }));
+}
+
+function chart(title, data, color) {
+  const div = document.createElement("div"); div.className = "card";
+  const c = document.createElement("canvas"); c.setAttribute("role","img");
+  c.setAttribute("aria-label", title + "：" + data.map(d => `${d.k} 平均 ${fmt(d.mean)} 人`).join("，"));
+  div.append(c); $("charts").append(div);
+  charts.push(new Chart(c, { type:"bar",
+    data:{ labels:data.map(d => d.k), datasets:[{ label:"平均觀眾人數", data:data.map(d => d.mean), backgroundColor:color || "#2a6fb0" }] },
+    options:{ plugins:{ title:{display:true,text:title}, legend:{display:false},
+      tooltip:{ callbacks:{ label:ctx => `平均 ${fmt(ctx.raw)} 人（n=${data[ctx.dataIndex].n}）` } } },
+      scales:{ y:{ beginAtZero:true, title:{display:true,text:"平均觀眾人數"} } } } }));
+}
+
+function bucket(v, cuts, labels) { if (v === "" || v == null || isNaN(v)) return null;
+  for (let i = 0; i < cuts.length; i++) if (v <= cuts[i]) return labels[i]; return labels[labels.length-1]; }
+
+function run(raw) {
+  $("err").textContent = "";
+  const need = ["date","venue","home","away","attendance"];
+  const miss = need.filter(c => !(c in (raw[0] || {})));
+  if (miss.length) { $("err").textContent = "缺少必要欄位：" + miss.join("、"); return; }
+  charts.forEach(c => c.destroy()); charts.length = 0; $("charts").innerHTML = "";
+
+  const all = raw.map(r => ({ ...r, att: r.attendance === "" ? NaN : +r.attendance,
+    wd: new Date(r.date + "T00:00:00").getDay() }));  // 0=Sun
+  all.forEach(r => r.wdName = WD[(r.wd + 6) % 7]);
+
+  // data checks: blank / 0 / abnormally large per venue (Q3 + 3*IQR)
+  const byVenue = {};
+  all.filter(r => r.att > 0).forEach(r => (byVenue[r.venue] ||= []).push(r.att));
+  const hi = {};
+  for (const [v, a] of Object.entries(byVenue)) { a.sort((x,y) => x-y);
+    const q = p => a[Math.floor(p*(a.length-1))]; hi[v] = q(.75) + 3*(q(.75)-q(.25)); }
+  const anom = all.map(r => ({ r, flag: isNaN(r.att) ? "空白" : r.att === 0 ? "0" : r.att > hi[r.venue] ? "異常大" : "" })).filter(x => x.flag);
+  const rows = all.filter(r => r.att > 0 && (!("status" in r) || r.status === "" || r.status === "3"));
+  const avg = rows.reduce((s,r) => s + r.att, 0) / rows.length;
+
+  $("stats").innerHTML = [["總列數", all.length], ["納入分析場次", rows.length], ["平均觀眾", fmt(avg)],
+    ["需追查場次", anom.length], ["期間", `${all.map(r=>r.date).sort()[0]} ~ ${all.map(r=>r.date).sort().at(-1)}`]]
+    .map(([k,v]) => `<div class="stat">${k}<b>${v}</b></div>`).join("");
+  $("anom").innerHTML = anom.length ? `<table><tr><th>日期</th><th>球場</th><th>對戰</th><th>觀眾</th><th>狀態</th><th>標記</th></tr>` +
+    anom.map(({r,flag}) => `<tr><td>${r.date}</td><td>${r.venue}</td><td>${r.away} @ ${r.home}</td><td>${r.attendance}</td><td>${r.status_chi || r.status || ""}</td><td>${flag}</td></tr>`).join("") + "</table>" : "<p>沒有發現異常值。</p>";
+
+  const has = c => c in rows[0] && rows.some(r => r[c] !== "");
+  const factors = [
+    ["星期幾", groupMean(rows, r => r.wdName, WD)],
+    has("day_night") && ["日場 / 夜場", groupMean(rows, r => ({D:"日場",N:"夜場"})[r.day_night], ["日場","夜場"])],
+    has("holiday") && ["平日國定假日", groupMean(rows, r => r.wd === 0 || r.wd === 6 ? "週末" : (r.holiday ? "平日國定假日" : "一般平日"), ["一般平日","週末","平日國定假日"])],
+    ["球場", groupMean(rows, r => r.venue)],
+    ["主場球隊", groupMean(rows, r => r.home)],
+    ["客隊（對手）", groupMean(rows, r => r.away)],
+    ["月份", groupMean(rows, r => +r.date.slice(5,7) + "月", [3,4,5,6,7,8,9,10,11].map(m => m + "月"))],
+    ["球季", groupMean(rows, r => r.date.slice(0,4), [...new Set(rows.map(r => r.date.slice(0,4)))].sort())],
+    has("rain_mm") && ["當日降雨", groupMean(rows, r => bucket(+r.rain_mm, [0,10], ["無雨","0–10 mm",">10 mm"]), ["無雨","0–10 mm",">10 mm"])],
+    has("temp_max") && ["當日最高溫", groupMean(rows, r => bucket(+r.temp_max, [28,32], ["≤28°C","28–32°C",">32°C"]), ["≤28°C","28–32°C",">32°C"])],
+    has("home_win_pct") && ["主隊賽前勝率", groupMean(rows, r => bucket(+r.home_win_pct, [.45,.55], ["<.450",".450–.550",">.550"]), ["<.450",".450–.550",">.550"])],
+  ].filter(Boolean);
+
+  factors.forEach(([t, d]) => chart(t, d, t === "客隊（對手）" ? "#9aa5b1" : null));
+
+  const ranked = factors.map(([t, d]) => { const ok = d.filter(x => x.n >= 10);
+      if (ok.length < 2) return null;
+      const top = ok.reduce((a,b) => a.mean > b.mean ? a : b), low = ok.reduce((a,b) => a.mean < b.mean ? a : b);
+      return { t, top, low, gap:(top.mean - low.mean)/avg }; })
+    .filter(Boolean).sort((a,b) => b.gap - a.gap);
+  $("concl").innerHTML = ranked.map(x => `<li><b>${x.t}</b>：差距 ${(x.gap*100).toFixed(0)}%。最高「${x.top.k}」平均 ${fmt(x.top.mean)} 人（n=${x.top.n}），最低「${x.low.k}」平均 ${fmt(x.low.mean)} 人（n=${x.low.n}）。</li>`).join("");
+
+  if (has("is_full")) {
+    const cap = groupMean(rows, r => r.venue).map(v => { const vr = rows.filter(r => r.venue === v.k);
+      const full = vr.filter(r => r.is_full === "1").length;
+      return { ...v, full, rate: full / vr.length, max: Math.max(...vr.map(r => r.att)) }; }).sort((a,b) => b.rate - a.rate);
+    $("cap").innerHTML = `<table><tr><th>球場</th><th>場次</th><th>平均</th><th>最高</th><th>額滿場次</th><th>額滿比例</th></tr>` +
+      cap.map(c => `<tr><td>${c.k}</td><td>${c.n}</td><td>${fmt(c.mean)}</td><td>${fmt(c.max)}</td><td>${c.full}</td><td>${(c.rate*100).toFixed(1)}%</td></tr>`).join("") + "</table>";
+  } else $("cap").innerHTML = "<p>資料中沒有 <code>is_full</code> 欄位，無法判斷額滿場次。</p>";
+
+  $("out").classList.remove("hidden");
+}
+</script>
+</body>
+</html>
