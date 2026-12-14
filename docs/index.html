@@ -4,224 +4,265 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>誰會進場看中職？觀眾人數影響因素分析</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <style>
   :root {
-    --field:#1f4e3d; --field-2:#2c6b53; --grass:#e9f1ec; --clay:#c8553d; --gold:#e3b23c;
-    --ink:#1b1f23; --muted:#5f6b66; --line:#dde3df; --bg:#f4f6f5; --card:#fff;
-    --radius:16px; --shadow:0 1px 2px rgba(16,40,30,.06), 0 8px 24px rgba(16,40,30,.06);
+    --field:#1f4e3d; --field-2:#2c6b53; --night:#0d2219; --grass:#eaf2ed; --clay:#c8553d; --gold:#e8b746;
+    --ink:#18201c; --muted:#62706a; --line:#e2e8e4; --bg:#f2f5f3; --card:#fff;
+    --num:"Bahnschrift","DIN Alternate","Segoe UI",system-ui,sans-serif;
+    --shadow:0 1px 2px rgba(13,34,25,.05), 0 10px 30px rgba(13,34,25,.07);
   }
   * { box-sizing:border-box; }
-  body { margin:0; font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",system-ui,sans-serif; color:var(--ink); background:var(--bg); line-height:1.6; }
+  body { margin:0; font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif; color:var(--ink); background:var(--bg); line-height:1.65; }
   a { color:var(--field-2); }
-  .wrap { max-width:1180px; margin:0 auto; padding:0 20px; }
+  .wrap { max-width:1240px; margin:0 auto; padding:0 24px; }
+  .hidden { display:none !important; }
+  .btn:focus-visible, select:focus-visible, .rank li:focus-visible, summary:focus-visible { outline:3px solid var(--gold); outline-offset:2px; }
 
-  /* hero */
-  .hero { position:relative; overflow:hidden; color:#fff; background:radial-gradient(120% 140% at 85% 0%, #2f7a5d 0%, var(--field) 55%, #153a2d 100%); }
-  .hero svg.diamond { position:absolute; right:-60px; top:-40px; width:520px; opacity:.13; }
-  .hero .wrap { position:relative; padding:56px 20px 64px; }
-  .eyebrow { display:inline-flex; gap:8px; align-items:center; font-size:.85rem; letter-spacing:.08em; background:rgba(255,255,255,.12); padding:4px 12px; border-radius:999px; }
-  .hero h1 { font-size:clamp(1.9rem, 4vw, 2.8rem); margin:14px 0 8px; letter-spacing:.02em; }
-  .hero p.lead { max-width:640px; margin:0; color:#dbe8e1; font-size:1.05rem; }
-
-  /* upload */
-  .upload { margin-top:-36px; position:relative; z-index:1; }
-  .drop { background:var(--card); border-radius:var(--radius); box-shadow:var(--shadow); padding:22px 24px; display:grid; grid-template-columns:auto 1fr auto; gap:20px; align-items:center; border:2px dashed transparent; transition:border-color .15s, background .15s; }
-  .drop.over { border-color:var(--field-2); background:var(--grass); }
-  .drop .icon { width:52px; height:52px; border-radius:14px; background:var(--grass); display:grid; place-items:center; color:var(--field); }
-  .drop h2 { margin:0; font-size:1.1rem; }
-  .drop .hint { margin:2px 0 0; color:var(--muted); font-size:.9rem; }
-  .actions { display:flex; gap:10px; flex-wrap:wrap; }
-  .btn { font:inherit; font-weight:600; border:0; border-radius:10px; padding:10px 18px; cursor:pointer; display:inline-flex; align-items:center; gap:8px; text-decoration:none; }
-  .btn.primary { background:var(--field); color:#fff; }
-  .btn.primary:hover { background:var(--field-2); }
-  .btn.ghost { background:var(--grass); color:var(--field); }
-  .btn.ghost:hover { background:#dcebe2; }
-  .btn:focus-visible, select:focus-visible, .rank li:focus-visible { outline:3px solid var(--gold); outline-offset:2px; }
+  /* ── header / scoreboard ── */
+  .board { position:relative; color:#fff; background:linear-gradient(165deg, #0a1c14 0%, #143628 50%, #1f4e3d 100%); }
+  .board .lines { position:absolute; inset:0; width:100%; height:100%; opacity:.09; pointer-events:none; }
+  .board .wrap { position:relative; }
+  .topbar { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; padding:20px 0; border-bottom:1px solid rgba(255,255,255,.08); }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:700; letter-spacing:.04em; }
+  .brand .ball { width:30px; height:30px; border-radius:50%; background:#fff; display:grid; place-items:center; color:var(--clay); font-size:16px; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; }
+  .btn { font:inherit; font-size:.92rem; font-weight:700; border-radius:999px; padding:8px 18px; cursor:pointer; display:inline-flex; align-items:center; gap:8px; text-decoration:none; border:1px solid transparent; transition:transform .12s, background .12s; }
+  .btn:hover { transform:translateY(-1px); }
+  .btn.gold { background:var(--gold); color:#1d1606; }
+  .btn.line { background:rgba(255,255,255,.06); color:#fff; border-color:rgba(255,255,255,.28); }
+  .btn.line:hover { background:rgba(255,255,255,.14); }
   input[type=file] { position:absolute; width:1px; height:1px; opacity:0; }
-  details.fields { margin-top:12px; color:var(--muted); font-size:.88rem; }
-  details.fields summary { cursor:pointer; }
-  code { background:var(--grass); color:var(--field); padding:1px 6px; border-radius:6px; font-size:.85em; }
-  #err { color:#b3261e; font-weight:600; margin:10px 0 0; }
+  .headline { padding:40px 0 8px; max-width:760px; }
+  .headline .kicker { color:var(--gold); font-weight:700; letter-spacing:.14em; font-size:.82rem; }
+  .headline h1 { font-size:clamp(2.1rem, 5vw, 3.4rem); font-weight:900; line-height:1.15; margin:8px 0 12px; letter-spacing:.02em; }
+  .headline p { margin:0; color:#b7cec3; font-size:1.02rem; }
+  #err { margin:12px 0 0; }
+  #err:not(:empty) { display:inline-block; background:#fff1ee; color:#a5301c; font-weight:700; padding:8px 14px; border-radius:10px; }
 
-  /* filters */
-  .filters { position:sticky; top:0; z-index:5; margin:24px 0 0; background:rgba(244,246,245,.92); backdrop-filter:blur(8px); border-bottom:1px solid var(--line); }
-  .filters .wrap { display:flex; flex-wrap:wrap; gap:14px 18px; align-items:end; padding:14px 20px; }
-  .field { display:flex; flex-direction:column; gap:4px; min-width:160px; }
-  .field label { font-size:.78rem; font-weight:700; color:var(--muted); letter-spacing:.06em; }
-  select { appearance:none; -webkit-appearance:none; font:inherit; color:var(--ink); background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231f4e3d' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center;
-           border:1px solid var(--line); border-radius:10px; padding:9px 36px 9px 12px; min-width:160px; cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,.04); }
-  select:hover { border-color:#b9c6be; }
-  .chips { display:flex; gap:8px; flex-wrap:wrap; margin-left:auto; }
-  .chip { background:#fff; border:1px solid var(--line); border-radius:999px; padding:4px 12px; font-size:.85rem; color:var(--muted); }
-  .chip b { color:var(--field); }
-  .reset { font:inherit; background:none; border:0; color:var(--clay); font-weight:600; cursor:pointer; padding:8px 4px; }
+  .scoreboard { position:relative; z-index:2; display:grid; grid-template-columns:repeat(5, 1fr); margin:32px 0 -64px; background:#081711; border:1px solid rgba(255,255,255,.08); border-radius:20px; overflow:hidden; box-shadow:0 20px 40px rgba(5,18,12,.35); }
+  .tile { padding:20px 22px 18px; border-left:1px solid rgba(255,255,255,.07); min-width:0; }
+  .tile:first-child { border-left:0; }
+  .tile .lbl { display:block; font-size:.78rem; font-weight:700; letter-spacing:.12em; color:#86a99a; }
+  .tile strong { display:block; font-family:var(--num); font-size:2.4rem; font-weight:600; line-height:1.15; color:var(--gold); font-variant-numeric:tabular-nums; margin:4px 0 2px; }
+  .tile.warn strong { color:#ff8a70; }
+  .tile .sub { display:block; font-size:.8rem; color:#9bb3a8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
-  /* sections */
-  main { padding:24px 0 72px; }
-  .section-title { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px; margin:36px 0 14px; }
-  .section-title h2 { margin:0; font-size:1.35rem; }
-  .section-title span { color:var(--muted); font-size:.92rem; }
-  .card { background:var(--card); border-radius:var(--radius); box-shadow:var(--shadow); padding:22px 24px; }
-  .grid { display:grid; gap:16px; }
-  .kpis { grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); }
-  .kpi { display:flex; gap:14px; align-items:center; }
-  .kpi .ico { flex:none; width:44px; height:44px; border-radius:12px; display:grid; place-items:center; background:var(--grass); color:var(--field); }
-  .kpi .ico.warn { background:#fbe9e5; color:var(--clay); }
-  .kpi small { color:var(--muted); font-size:.85rem; display:block; }
-  .kpi strong { font-size:1.7rem; line-height:1.2; color:var(--field); font-variant-numeric:tabular-nums; }
-  .kpi.warn strong { color:var(--clay); }
+  /* ── layout ── */
+  .layout { display:grid; grid-template-columns:280px minmax(0, 1fr); gap:28px; padding-top:96px; padding-bottom:64px; align-items:start; }
+  .panel { position:sticky; top:16px; background:var(--card); border-radius:20px; box-shadow:var(--shadow); padding:22px; }
+  .panel h2 { margin:0 0 14px; font-size:1rem; display:flex; align-items:center; gap:8px; }
+  .panel h2 svg { color:var(--field); }
+  .fields { display:grid; gap:14px; }
+  .field { display:flex; flex-direction:column; gap:5px; min-width:0; }
+  .field label { font-size:.78rem; font-weight:700; color:var(--muted); letter-spacing:.08em; }
+  .field.hl label { color:var(--clay); }
+  select { appearance:none; -webkit-appearance:none; width:100%; font:inherit; font-size:.95rem; color:var(--ink); cursor:pointer;
+           background:#f7f9f8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231f4e3d' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center;
+           border:1px solid var(--line); border-radius:12px; padding:10px 38px 10px 14px; transition:border-color .12s, background-color .12s; }
+  select:hover { border-color:#bccbc3; background-color:#fff; }
+  .field.hl select { border-color:#efc9bf; background-color:#fff8f6; }
+  .divider { height:1px; background:var(--line); margin:18px 0; }
+  .reset { font:inherit; font-size:.9rem; width:100%; margin-top:14px; background:none; border:1px dashed #d6ded9; border-radius:12px; color:var(--clay); font-weight:700; cursor:pointer; padding:8px; }
+  .reset:hover { background:#fff6f3; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; margin-top:12px; }
+  .chip { background:var(--grass); border-radius:999px; padding:3px 10px; font-size:.8rem; color:var(--field); font-weight:500; }
+  .src { font-size:.85rem; color:var(--muted); }
+  .src b { display:block; color:var(--ink); font-size:.95rem; word-break:break-all; }
+  .dropzone { margin-top:12px; border:2px dashed #d3ddd7; border-radius:14px; padding:14px; text-align:center; font-size:.85rem; color:var(--muted); transition:all .15s; }
+  body.over .dropzone { border-color:var(--field-2); background:var(--grass); color:var(--field); }
+  details.fieldsdoc { margin-top:12px; font-size:.8rem; color:var(--muted); }
+  details.fieldsdoc summary { cursor:pointer; font-weight:700; }
+  code { background:var(--grass); color:var(--field); padding:0 5px; border-radius:5px; font-size:.85em; }
 
-  .two { grid-template-columns:minmax(0, 1.55fr) minmax(0, 1fr); }
-  .chart-head { display:flex; justify-content:space-between; align-items:end; gap:16px; flex-wrap:wrap; margin-bottom:12px; }
-  .chart-head h3 { margin:0; font-size:1.1rem; }
-  .chart-head p { margin:2px 0 0; color:var(--muted); font-size:.88rem; }
-  .chart-box { position:relative; height:360px; }
-  .insight { display:flex; flex-direction:column; gap:12px; }
-  .insight .big { font-size:2.2rem; font-weight:800; color:var(--clay); line-height:1.1; }
-  .insight ul { margin:0; padding-left:18px; }
-  .insight li { margin-bottom:6px; }
-  .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:.82rem; color:var(--muted); margin-top:8px; }
+  /* ── sections ── */
+  .sec { display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; margin:44px 0 16px; }
+  .sec:first-child { margin-top:0; }
+  .sec .no { font-family:var(--num); font-weight:700; font-size:1.05rem; color:var(--clay); }
+  .sec h2 { margin:0; font-size:1.45rem; font-weight:900; }
+  .sec p { margin:0; color:var(--muted); font-size:.92rem; }
+  .card { background:var(--card); border-radius:20px; box-shadow:var(--shadow); padding:24px 26px; }
+  .note { color:var(--muted); font-size:.84rem; margin:16px 0 0; }
+
+  .chart-card { display:grid; grid-template-columns:minmax(0, 1fr) 290px; gap:0; padding:0; overflow:hidden; }
+  .chart-main { padding:24px 26px 18px; }
+  .chart-main h3 { margin:0; font-size:1.2rem; }
+  .chart-main .meta { color:var(--muted); font-size:.86rem; }
+  .chart-box { position:relative; height:380px; margin-top:14px; }
+  .legend { display:flex; gap:16px; flex-wrap:wrap; font-size:.8rem; color:var(--muted); margin-top:10px; }
   .legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; vertical-align:middle; }
+  .insight { background:linear-gradient(180deg, #fbfcfb, #f3f7f4); border-left:1px solid var(--line); padding:26px 24px; display:flex; flex-direction:column; gap:14px; }
+  .insight .cap { font-size:.82rem; color:var(--muted); font-weight:500; }
+  .insight .big { font-family:var(--num); font-size:3.4rem; font-weight:700; color:var(--clay); line-height:1; }
+  .insight .row { display:flex; justify-content:space-between; gap:12px; padding:10px 0; border-top:1px solid var(--line); font-size:.92rem; }
+  .insight .row span { color:var(--muted); }
+  .insight .row b { text-align:right; }
+  .insight .row b small { display:block; font-weight:400; color:var(--muted); }
 
-  .rank { list-style:none; margin:0; padding:0; display:grid; gap:4px; }
-  .rank li { display:grid; grid-template-columns:34px 140px 1fr 64px; gap:4px 12px; align-items:center; padding:10px 8px; border-bottom:1px solid var(--line); cursor:pointer; border-radius:10px; }
+  .rank { list-style:none; margin:0; padding:0; }
+  .rank li { display:grid; grid-template-columns:36px 130px 1fr 60px; gap:2px 14px; align-items:center; padding:12px 10px; border-radius:14px; cursor:pointer; transition:background .12s; }
+  .rank li + li { border-top:1px solid var(--line); }
   .rank li:hover { background:var(--grass); }
-  .rank li:last-child { border-bottom:0; }
-  .rank .no { width:30px; height:30px; border-radius:50%; display:grid; place-items:center; background:var(--grass); color:var(--field); font-weight:700; font-size:.9rem; }
-  .rank li:nth-child(-n+3) .no { background:var(--field); color:#fff; }
+  .rank .n { width:30px; height:30px; border-radius:10px; display:grid; place-items:center; background:var(--grass); color:var(--field); font-family:var(--num); font-weight:700; }
+  .rank li:nth-child(-n+3) .n { background:var(--field); color:#fff; }
   .rank .name { font-weight:700; }
-  .rank .bar { height:10px; background:var(--grass); border-radius:999px; overflow:hidden; }
-  .rank .bar span { display:block; height:100%; background:linear-gradient(90deg, var(--field-2), var(--field)); border-radius:999px; }
-  .rank .pct { text-align:right; font-weight:700; color:var(--field); font-variant-numeric:tabular-nums; }
-  .rank .desc { grid-column:2 / -1; color:var(--muted); font-size:.86rem; }
-  .note { color:var(--muted); font-size:.85rem; margin:14px 0 0; }
+  .rank .bar { height:10px; background:#eef2ef; border-radius:999px; overflow:hidden; }
+  .rank .bar span { display:block; height:100%; border-radius:999px; background:linear-gradient(90deg, #3d8566, var(--field)); }
+  .rank li:first-child .bar span { background:linear-gradient(90deg, #e07a62, var(--clay)); }
+  .rank .pct { text-align:right; font-family:var(--num); font-weight:700; font-size:1.05rem; color:var(--field); }
+  .rank .desc { grid-column:2 / -1; color:var(--muted); font-size:.84rem; }
 
   table { width:100%; border-collapse:collapse; font-size:.92rem; }
-  th { text-align:left; font-size:.78rem; letter-spacing:.05em; color:var(--muted); font-weight:700; padding:10px; border-bottom:2px solid var(--line); }
-  td { padding:10px; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums; }
+  th { text-align:left; font-size:.76rem; letter-spacing:.08em; color:var(--muted); font-weight:700; padding:10px 12px; background:#f6f8f7; }
+  th:first-child { border-radius:10px 0 0 10px; } th:last-child { border-radius:0 10px 10px 0; }
+  td { padding:12px; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums; }
   tr:last-child td { border-bottom:0; }
   td.num, th.num { text-align:right; }
-  .meter { display:flex; align-items:center; gap:8px; }
-  .meter .track { flex:1; height:8px; min-width:60px; background:#f3e3df; border-radius:999px; overflow:hidden; }
-  .meter .track span { display:block; height:100%; background:var(--clay); }
-  .badge { display:inline-block; padding:2px 10px; border-radius:999px; font-size:.8rem; font-weight:700; }
-  .badge.red { background:#fbe9e5; color:var(--clay); }
-  .badge.gold { background:#fbf3dc; color:#8a6410; }
-  .ok { color:var(--field); font-weight:600; }
+  .meter { display:flex; align-items:center; gap:10px; }
+  .meter .track { flex:1; height:8px; min-width:60px; background:#f6e6e1; border-radius:999px; overflow:hidden; }
+  .meter .track span { display:block; height:100%; background:var(--clay); border-radius:999px; }
+  .meter em { font-style:normal; font-family:var(--num); font-weight:600; min-width:48px; text-align:right; }
+  .badge { display:inline-block; padding:2px 10px; border-radius:999px; font-size:.78rem; font-weight:700; }
+  .badge.red { background:#fdeae5; color:var(--clay); }
+  .badge.gold { background:#fcf3da; color:#8a6410; }
+  .ok { color:var(--field); font-weight:700; margin:0; }
   .scroll { overflow-x:auto; }
+  .lead-in { margin:0 0 14px; color:var(--muted); font-size:.92rem; }
 
-  .limits { grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); }
-  .limit h4 { margin:0 0 6px; color:var(--clay); font-size:1rem; }
-  .limit p { margin:0; color:var(--muted); font-size:.92rem; }
-  .empty { text-align:center; padding:48px 20px; color:var(--muted); }
-  .hidden { display:none !important; }
-  footer { border-top:1px solid var(--line); padding:24px 0 40px; color:var(--muted); font-size:.85rem; }
+  .limits { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:14px; }
+  .limit { background:var(--card); border-radius:18px; box-shadow:var(--shadow); padding:18px 20px; border-top:4px solid var(--clay); }
+  .limit h4 { margin:0 0 6px; font-size:1rem; }
+  .limit p { margin:0; color:var(--muted); font-size:.9rem; }
+  .empty { text-align:center; padding:56px 20px; color:var(--muted); }
+  footer { background:#0a1c14; color:#8fa89c; padding:28px 0; font-size:.84rem; }
+  footer a { color:#cfe3d8; }
 
-  @media (max-width: 860px) {
-    .two { grid-template-columns:1fr; }
-    .drop { grid-template-columns:1fr; }
-    .chips { margin-left:0; }
-    .filters .wrap .field { flex:1 1 140px; min-width:0; }
-    select { min-width:0; width:100%; }
-    .rank li { grid-template-columns:30px 1fr 56px; }
+  @media (max-width: 1080px) {
+    .scoreboard { grid-template-columns:repeat(3, 1fr); }
+    .tile:nth-child(4) { border-left:0; }
+    .tile:nth-child(n+4) { border-top:1px solid rgba(255,255,255,.07); }
+  }
+  @media (max-width: 980px) {
+    .layout { grid-template-columns:minmax(0, 1fr); }
+    .panel { position:static; }
+    .fields { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+    .chart-card { grid-template-columns:1fr; }
+    .insight { border-left:0; border-top:1px solid var(--line); }
+  }
+  @media (max-width: 640px) {
+    .wrap { padding:0 16px; }
+    .scoreboard { grid-template-columns:repeat(2, 1fr); margin-bottom:-48px; }
+    .tile { padding:14px 16px; }
+    .tile:nth-child(odd) { border-left:0; }
+    .tile:nth-child(4) { border-left:1px solid rgba(255,255,255,.07); }
+    .tile:nth-child(n+3) { border-top:1px solid rgba(255,255,255,.07); }
+    .tile:last-child { grid-column:1 / -1; }
+    .tile strong { font-size:1.9rem; }
+    .layout { padding-top:72px; }
+    .headline { padding-top:28px; }
+    .rank li { grid-template-columns:32px 1fr 52px; }
     .rank .bar { grid-column:2 / -1; grid-row:2; }
     .rank .desc { grid-column:1 / -1; }
     .chart-box { height:300px; }
+    .card, .chart-main { padding:20px 18px; }
   }
 </style>
 </head>
 <body>
-<header class="hero">
-  <svg class="diamond" viewBox="0 0 200 200" aria-hidden="true">
-    <path d="M100 20 L180 100 L100 180 L20 100 Z" fill="none" stroke="#fff" stroke-width="3"/>
-    <path d="M100 60 L140 100 L100 140 L60 100 Z" fill="none" stroke="#fff" stroke-width="2"/>
-    <circle cx="100" cy="100" r="6" fill="#fff"/>
-    <rect x="95" y="15" width="10" height="10" fill="#fff"/><rect x="175" y="95" width="10" height="10" fill="#fff"/>
-    <rect x="15" y="95" width="10" height="10" fill="#fff"/><rect x="95" y="175" width="10" height="10" fill="#fff"/>
+<header class="board">
+  <svg class="lines" viewBox="0 0 1200 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <g fill="none" stroke="#fff" stroke-width="2">
+      <path d="M900 470 L1120 250 L900 30 L680 250 Z"/><path d="M900 400 L1050 250 L900 100 L750 250 Z"/>
+      <path d="M560 470 Q900 -260 1240 470"/><circle cx="900" cy="250" r="26"/>
+    </g>
   </svg>
   <div class="wrap">
-    <span class="eyebrow">⚾ CPBL 觀眾人數分析工具</span>
-    <h1>誰會進場看中職？</h1>
-    <p class="lead">上傳逐場比賽資料，自動檢核資料品質、找出和進場人數有關的因素，並看出哪些球場的熱門場次已被容量上限擋住。</p>
+    <div class="topbar">
+      <div class="brand"><span class="ball" aria-hidden="true">⚾</span>CPBL 觀眾人數分析</div>
+      <div class="actions">
+        <label class="btn gold" for="file">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg>上傳 CSV</label>
+        <input type="file" id="file" accept=".csv">
+        <button class="btn line" id="demo" type="button">換回範例資料</button>
+        <a class="btn line" href="sample.csv" download>下載範例</a>
+      </div>
+    </div>
+    <div class="headline">
+      <div class="kicker">WHO GOES TO THE BALLPARK</div>
+      <h1>誰會進場看中職？</h1>
+      <p>用下拉選單篩選球季、主隊、球場與日期類型，馬上看出哪些因素和進場人數有關，以及哪些球場的熱門場次被容量上限擋住。</p>
+      <p id="err" role="alert"></p>
+    </div>
+    <div class="scoreboard" id="kpis" aria-live="polite">
+      <div class="tile"><span class="lbl">場次</span><strong>—</strong><span class="sub">載入中…</span></div>
+      <div class="tile"><span class="lbl">平均觀眾</span><strong>—</strong><span class="sub">&nbsp;</span></div>
+      <div class="tile"><span class="lbl">單場最高</span><strong>—</strong><span class="sub">&nbsp;</span></div>
+      <div class="tile"><span class="lbl">額滿場次</span><strong>—</strong><span class="sub">&nbsp;</span></div>
+      <div class="tile"><span class="lbl">需追查</span><strong>—</strong><span class="sub">&nbsp;</span></div>
+    </div>
   </div>
 </header>
 
-<div class="wrap upload">
-  <div class="drop" id="drop">
-    <div class="icon" aria-hidden="true">
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg>
-    </div>
-    <div>
-      <h2>上傳你的 CSV，換成自己的資料</h2>
-      <p class="hint">下方已先載入範例資料，可直接用下拉選單操作。拖曳或選擇 CSV 檔即可換成你的資料；資料只在瀏覽器中處理，不會上傳。</p>
-    </div>
-    <div class="actions">
-      <label class="btn primary" for="file">選擇 CSV 檔</label><input type="file" id="file" accept=".csv">
-      <button class="btn ghost" id="demo" type="button">換回範例資料</button>
-      <a class="btn ghost" href="sample.csv" download>下載範例</a>
-    </div>
-  </div>
-  <details class="fields">
-    <summary>CSV 欄位說明</summary>
-    必要：<code>date</code>（YYYY-MM-DD）、<code>venue</code>、<code>home</code>、<code>away</code>、<code>attendance</code>。
-    選用：<code>day_night</code>（D/N）、<code>rain_mm</code>、<code>temp_max</code>、<code>home_win_pct</code>、<code>holiday</code>、<code>is_full</code>（1=額滿）、<code>status</code>（3=比賽結束）。
-    完整定義見 <a href="https://github.com/CST1110/cpbl-attendance/blob/main/docs/data_dictionary.md">資料字典</a>。範例檔為模擬資料，非官方數據。
-  </details>
-  <p id="err" role="alert"></p>
-</div>
-
-<div id="out" class="hidden">
-  <div class="filters">
-    <div class="wrap">
-      <div class="field"><label for="fYear">球季</label><select id="fYear"></select></div>
-      <div class="field"><label for="fHome">主隊</label><select id="fHome"></select></div>
-      <div class="field"><label for="fVenue">球場</label><select id="fVenue"></select></div>
+<div class="wrap layout">
+  <aside class="panel">
+    <h2><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>篩選與分析</h2>
+    <div class="fields">
+      <div class="field hl"><label for="factor">分析因素</label><select id="factor"></select></div>
+      <div class="field"><label for="fYear">球季</label><select id="fYear"><option value="">全部</option></select></div>
+      <div class="field"><label for="fHome">主隊</label><select id="fHome"><option value="">全部</option></select></div>
+      <div class="field"><label for="fVenue">球場</label><select id="fVenue"><option value="">全部</option></select></div>
       <div class="field"><label for="fDay">日期類型</label><select id="fDay">
         <option value="">全部</option><option value="weekday">一般平日</option><option value="weekend">週末</option><option value="holiday">平日國定假日</option></select></div>
-      <button class="reset" id="reset" type="button">清除篩選</button>
-      <div class="chips" id="chips"></div>
     </div>
-  </div>
+    <button class="reset" id="reset" type="button">清除篩選</button>
+    <div class="chips" id="chips"></div>
+    <div class="divider"></div>
+    <div class="src">目前資料<b id="srcName">—</b></div>
+    <div class="dropzone">把 CSV 檔拖曳到頁面任何地方，即可換成你的資料（只在瀏覽器處理，不會上傳）</div>
+    <details class="fieldsdoc">
+      <summary>CSV 欄位格式</summary>
+      必要：<code>date</code>（YYYY-MM-DD）、<code>venue</code>、<code>home</code>、<code>away</code>、<code>attendance</code>。
+      選用：<code>day_night</code>（D/N）、<code>rain_mm</code>、<code>temp_max</code>、<code>home_win_pct</code>、<code>holiday</code>、<code>is_full</code>（1=額滿）、<code>status</code>（3=完賽）。
+      詳見<a href="https://github.com/CST1110/cpbl-attendance/blob/main/docs/data_dictionary.md">資料字典</a>。範例為模擬資料。
+    </details>
+  </aside>
 
-  <main class="wrap">
+  <main id="main">
     <p id="empty" class="card empty hidden" role="status">沒有符合篩選條件的已完賽場次，請放寬條件。</p>
-    <div id="res">
-      <div class="grid kpis" id="kpis"></div>
-
-      <div class="section-title"><h2>因素分析</h2><span>選一個因素，看各組平均觀眾人數</span></div>
-      <div class="grid two">
-        <div class="card">
-          <div class="chart-head">
-            <div><h3 id="chartTitle"></h3><p id="chartSub"></p></div>
-            <div class="field"><label for="factor">分析因素</label><select id="factor"></select></div>
-          </div>
+    <div id="res" class="hidden">
+      <div class="sec"><span class="no">01</span><h2>因素分析</h2><p>在左側「分析因素」切換，看各組平均觀眾人數</p></div>
+      <div class="card chart-card">
+        <div class="chart-main">
+          <h3 id="chartTitle"></h3><div class="meta" id="chartSub"></div>
           <div class="chart-box"><canvas id="chart" role="img"></canvas></div>
-          <div class="legend"><span><i style="background:var(--clay)"></i>最高組</span><span><i style="background:#9aa5b1"></i>最低組</span><span><i style="background:var(--field)"></i>其他</span><span id="avgNote"></span></div>
+          <div class="legend"><span><i style="background:var(--clay)"></i>最高組</span><span><i style="background:#a3adb5"></i>最低組</span><span><i style="background:var(--field)"></i>其他</span><span id="avgNote"></span></div>
         </div>
-        <div class="card insight" id="insight" aria-live="polite"></div>
+        <div class="insight" id="insight" aria-live="polite"></div>
       </div>
 
-      <div class="section-title"><h2>自動結論</h2><span>依各因素最高組與最低組的差距排序；點一列可看圖</span></div>
+      <div class="sec"><span class="no">02</span><h2>自動結論</h2><p>依最高組與最低組的差距排序，點一列就切換圖表</p></div>
       <div class="card">
         <ol class="rank" id="concl"></ol>
         <p class="note">差距 =（最高組 − 最低組）÷ 全體平均，只計樣本數 ≥ 10 的組。這是單一因素比較，沒有控制其他因素：例如大巨蛋多在週末開打，球場與星期的效果會混在一起。</p>
       </div>
 
-      <div class="section-title"><h2>容量上限</h2><span>熱門場次的需求是否被低估？</span></div>
+      <div class="sec"><span class="no">03</span><h2>容量上限</h2><p>熱門場次的需求是否被低估？</p></div>
       <div class="card scroll" id="cap"></div>
 
-      <div class="section-title"><h2>資料檢核</h2><span>觀眾數空白、0 或異常大的場次，請回官網核對原因</span></div>
+      <div class="sec"><span class="no">04</span><h2>資料檢核</h2><p>觀眾數空白、0 或異常大的場次</p></div>
       <div class="card scroll" id="anom"></div>
 
-      <div class="section-title"><h2>這份分析不能回答什麼</h2></div>
-      <div class="grid limits">
-        <div class="card limit"><h4>因果</h4><p>結果是「相關」，不能證明辦活動「造成」人數增加。</p></div>
-        <div class="card limit"><h4>促銷效果</h4><p>官網沒有標記主題日、贈品日，除非你自行在 CSV 加欄位。</p></div>
-        <div class="card limit"><h4>觀眾是誰</h4><p>只有總人數，沒有年齡、性別、居住地或會員身分。</p></div>
-        <div class="card limit"><h4>額滿場的真實需求</h4><p>只知道「至少」這麼多人，想進場但買不到票的人看不到。</p></div>
-        <div class="card limit"><h4>票價、轉播、交通</h4><p>資料中沒有這些變數，它們也可能影響人數。</p></div>
+      <div class="sec"><span class="no">05</span><h2>這份分析不能回答什麼</h2></div>
+      <div class="limits">
+        <div class="limit"><h4>因果</h4><p>結果是「相關」，不能證明辦活動「造成」人數增加。</p></div>
+        <div class="limit"><h4>促銷效果</h4><p>官網沒有標記主題日、贈品日，除非自行在 CSV 加欄位。</p></div>
+        <div class="limit"><h4>觀眾是誰</h4><p>只有總人數，沒有年齡、性別、居住地或會員身分。</p></div>
+        <div class="limit"><h4>額滿場的真實需求</h4><p>只知道「至少」這麼多人，買不到票的人看不到。</p></div>
+        <div class="limit"><h4>票價、轉播、交通</h4><p>資料中沒有這些變數，它們也可能影響人數。</p></div>
       </div>
     </div>
   </main>
@@ -234,23 +275,21 @@
 
 <script>
 const WD = ["週一","週二","週三","週四","週五","週六","週日"];
-const C = { field:"#1f4e3d", clay:"#c8553d", grey:"#9aa5b1", line:"#dde3df", muted:"#5f6b66" };
-let factors = [], chartObj = null, ALL = [], AVG = 0;
+const C = { field:"#1f4e3d", clay:"#c8553d", grey:"#a3adb5", line:"#e8ece9", muted:"#62706a" };
+let factors = [], chartObj = null, ALL = [], AVG = 0, SRC = "", SCROLL = false;
 const $ = id => document.getElementById(id);
 const fmt = n => Math.round(n).toLocaleString();
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
-let SRC = "", SCROLL = false;
-const parse = (src, scroll = true) => { SCROLL = scroll; SRC = typeof src === "string" ? "範例資料（模擬）" : src.name;
+const parse = (src, scroll = true) => { SCROLL = scroll; SRC = typeof src === "string" ? "範例資料（模擬，159 場）" : src.name;
   Papa.parse(src, { header:true, skipEmptyLines:true, download: typeof src === "string", complete:r => run(r.data),
     error:() => { $("err").textContent = "讀不到資料。請用網址開啟網站（https://cst1110.github.io/cpbl-attendance/），不要直接雙擊 HTML 檔。"; } }); };
 
-$("file").addEventListener("change", e => e.target.files[0] && parse(e.target.files[0]));
+$("file").addEventListener("change", e => { e.target.files[0] && parse(e.target.files[0]); e.target.value = ""; });
 $("demo").addEventListener("click", () => parse("sample.csv"));
-parse("sample.csv", false);
-const drop = $("drop");
-["dragenter","dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
-["dragleave","drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
-drop.addEventListener("drop", e => e.dataTransfer.files[0] && parse(e.dataTransfer.files[0]));
+// drop a CSV anywhere on the page
+["dragenter","dragover"].forEach(t => document.addEventListener(t, e => { e.preventDefault(); document.body.classList.add("over"); }));
+["dragleave","drop"].forEach(t => document.addEventListener(t, e => { e.preventDefault(); document.body.classList.remove("over"); }));
+document.addEventListener("drop", e => e.dataTransfer.files[0] && parse(e.dataTransfer.files[0]));
 
 function groupMean(rows, keyFn, order) {
   const m = new Map();
@@ -268,38 +307,37 @@ const extremes = d => { const ok = d.filter(x => x.n >= 10); if (ok.length < 2) 
 // value labels on bars + dashed overall-average line (same axis, no second Y axis)
 const overlay = { id:"overlay", afterDatasetsDraw(chart) {
   const { ctx, chartArea:a, scales:{ y } } = chart, meta = chart.getDatasetMeta(0);
-  ctx.save(); ctx.font = "600 12px 'Microsoft JhengHei', sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = C.muted;
-  meta.data.forEach((bar, i) => ctx.fillText(fmt(chart.data.datasets[0].data[i]), bar.x, bar.y - 6));
-  const yy = y.getPixelForValue(AVG); ctx.strokeStyle = C.muted; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.2;
-  ctx.beginPath(); ctx.moveTo(a.left, yy); ctx.lineTo(a.right, yy); ctx.stroke(); ctx.setLineDash([]);
-  ctx.restore(); } };
+  ctx.save(); ctx.font = "700 12px Bahnschrift, 'Segoe UI', sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#3b4641";
+  meta.data.forEach((bar, i) => ctx.fillText(fmt(chart.data.datasets[0].data[i]), bar.x, bar.y - 7));
+  const yy = y.getPixelForValue(AVG); ctx.strokeStyle = C.clay; ctx.globalAlpha = .7; ctx.setLineDash([6, 5]); ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(a.left, yy); ctx.lineTo(a.right, yy); ctx.stroke(); ctx.restore(); } };
 
 function draw(i) {
   const [title, data] = factors[i], ex = extremes(data);
   $("chartTitle").textContent = title;
-  $("avgNote").textContent = `虛線：全體平均 ${fmt(AVG)} 人`;
+  $("avgNote").innerHTML = `<i style="background:none;border-top:2px dashed var(--clay);border-radius:0;height:0;width:16px"></i>全體平均 ${fmt(AVG)} 人`;
   $("chartSub").textContent = `${data.length} 組 · 共 ${data.reduce((s, d) => s + d.n, 0).toLocaleString()} 場`;
   $("chart").setAttribute("aria-label", title + "：" + data.map(d => `${d.k} 平均 ${fmt(d.mean)} 人`).join("，"));
   const colors = data.map(d => ex && d.k === ex.top.k ? C.clay : ex && d.k === ex.low.k ? C.grey : C.field);
   if (chartObj) chartObj.destroy();
   chartObj = new Chart($("chart"), { type:"bar", plugins:[overlay],
-    data:{ labels:data.map(d => d.k), datasets:[{ label:"平均觀眾人數", data:data.map(d => d.mean), backgroundColor:colors, borderRadius:8, maxBarThickness:56 }] },
-    options:{ maintainAspectRatio:false, layout:{ padding:{ top:24 } },
-      plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label:ctx => `平均 ${fmt(ctx.raw)} 人（n=${data[ctx.dataIndex].n}）` } } },
-      scales:{ x:{ grid:{ display:false }, ticks:{ color:C.muted } },
+    data:{ labels:data.map(d => d.k), datasets:[{ label:"平均觀眾人數", data:data.map(d => d.mean), backgroundColor:colors, borderRadius:10, borderSkipped:false, maxBarThickness:58 }] },
+    options:{ maintainAspectRatio:false, layout:{ padding:{ top:26 } },
+      plugins:{ legend:{ display:false }, tooltip:{ backgroundColor:"#0d2219", padding:10, cornerRadius:10, callbacks:{ label:ctx => `平均 ${fmt(ctx.raw)} 人（n=${data[ctx.dataIndex].n}）` } } },
+      scales:{ x:{ grid:{ display:false }, border:{ display:false }, ticks:{ color:C.muted, font:{ size:12 } } },
                y:{ beginAtZero:true, grid:{ color:C.line }, border:{ display:false }, ticks:{ color:C.muted, callback:v => v.toLocaleString() },
                    title:{ display:true, text:"平均觀眾人數", color:C.muted } } } } });
 
   $("insight").innerHTML = ex ? `
-    <small style="color:var(--muted)">「${esc(title)}」最高組與最低組的差距（占全體平均）</small>
+    <div class="cap">「${esc(title)}」最高與最低的差距<br>（占全體平均）</div>
     <div class="big">${Math.round((ex.top.mean - ex.low.mean) / AVG * 100)}%</div>
-    <ul>
-      <li>最高：<b>${esc(ex.top.k)}</b>，平均 ${fmt(ex.top.mean)} 人（n=${ex.top.n}）</li>
-      <li>最低：<b>${esc(ex.low.k)}</b>，平均 ${fmt(ex.low.mean)} 人（n=${ex.low.n}）</li>
-      <li>最高組比全體平均${ex.top.mean >= AVG ? "多" : "少"} ${Math.abs(Math.round((ex.top.mean / AVG - 1) * 100))}%</li>
-    </ul>
-    <small style="color:var(--muted)">只比較樣本數 ≥ 10 的組；差距不代表因果。</small>`
-    : `<p style="color:var(--muted)">這個因素在目前篩選下，樣本數 ≥ 10 的組不足兩組，無法比較。</p>`;
+    <div>
+      <div class="row"><span>最高</span><b>${esc(ex.top.k)}<small>${fmt(ex.top.mean)} 人 · n=${ex.top.n}</small></b></div>
+      <div class="row"><span>最低</span><b>${esc(ex.low.k)}<small>${fmt(ex.low.mean)} 人 · n=${ex.low.n}</small></b></div>
+      <div class="row"><span>最高組 vs 全體平均</span><b>${ex.top.mean >= AVG ? "+" : "−"}${Math.abs(Math.round((ex.top.mean / AVG - 1) * 100))}%</b></div>
+    </div>
+    <div class="cap">只比較樣本數 ≥ 10 的組；差距不代表因果。</div>`
+    : `<div class="cap">這個因素在目前篩選下，樣本數 ≥ 10 的組不足兩組，無法比較。</div>`;
 }
 $("factor").addEventListener("change", e => draw(+e.target.value));
 
@@ -314,9 +352,9 @@ function run(raw) {
   for (const [id, col] of [["fYear","year"], ["fHome","home"], ["fVenue","venue"]])
     $(id).innerHTML = `<option value="">全部</option>` + [...new Set(ALL.map(r => r[col]))].sort().map(v => `<option>${esc(v)}</option>`).join("");
   $("fDay").value = "";
-  $("out").classList.remove("hidden");
+  $("srcName").textContent = SRC;
   analyze();
-  if (SCROLL) $("out").scrollIntoView({ behavior:"smooth" });
+  if (SCROLL) $("main").scrollIntoView({ behavior:"smooth" });
 }
 
 const FILTERS = [["fYear","year","球季"], ["fHome","home","主隊"], ["fVenue","venue","球場"], ["fDay","dayType","日期"]];
@@ -325,8 +363,8 @@ $("reset").addEventListener("click", () => { FILTERS.forEach(([id]) => $(id).val
 
 function analyze() {
   const all = ALL.filter(r => FILTERS.every(([id, col]) => !$(id).value || r[col] === $(id).value));
-  $("chips").innerHTML = `<span class="chip">資料：<b>${esc(SRC)}</b></span>` + FILTERS.filter(([id]) => $(id).value)
-    .map(([id, , name]) => `<span class="chip">${name}：<b>${esc($(id).selectedOptions[0].text)}</b></span>`).join("");
+  $("chips").innerHTML = FILTERS.filter(([id]) => $(id).value)
+    .map(([id, , name]) => `<span class="chip">${name}：${esc($(id).selectedOptions[0].text)}</span>`).join("");
 
   // data checks: blank / 0 / abnormally large per venue (Q3 + 3*IQR)
   const byVenue = {};
@@ -338,21 +376,20 @@ function analyze() {
   const rows = all.filter(r => r.att > 0 && (!("status" in r) || r.status === "" || r.status === "3"));
   $("empty").classList.toggle("hidden", rows.length > 0);
   $("res").classList.toggle("hidden", !rows.length);
-  if (!rows.length) return;
+  if (!rows.length) { $("kpis").querySelectorAll("strong").forEach(s => s.textContent = "—"); return; }
   AVG = rows.reduce((s,r) => s + r.att, 0) / rows.length;
   const has = c => c in rows[0] && rows.some(r => r[c] !== "");
   const fullN = has("is_full") ? rows.filter(r => r.is_full === "1").length : null;
   const dates = all.map(r => r.date).sort();
   const top = rows.reduce((a,b) => a.att > b.att ? a : b);
 
-  const ico = p => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${p}</svg>`;
   $("kpis").innerHTML = [
-    ["場次", rows.length.toLocaleString(), ico('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>'), `${dates[0]} ~ ${dates.at(-1)}`],
-    ["平均觀眾", fmt(AVG), ico('<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M14 20c.2-2.5 1.6-4.5 3.5-4.5S21 17 21 20"/>'), `中位數 ${fmt(rows.map(r => r.att).sort((a,b) => a-b)[Math.floor(rows.length/2)])}`],
-    ["單場最高", fmt(top.att), ico('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'), `${top.date} ${top.venue}`],
-    ["額滿場次", fullN == null ? "—" : fullN.toLocaleString(), ico('<path d="M12 2l3 6 6 .9-4.5 4.3 1 6.3L12 16.6 6.5 19.5l1-6.3L3 8.9 9 8z"/>'), fullN == null ? "無 is_full 欄位" : `占 ${(fullN / rows.length * 100).toFixed(1)}%`],
-    ["需追查", anom.length.toLocaleString(), ico('<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>'), "空白、0、異常大", anom.length > 0],
-  ].map(([k, v, i, sub, warn]) => `<div class="card kpi${warn ? " warn" : ""}"><div class="ico${warn ? " warn" : ""}">${i}</div><div><small>${k}</small><strong>${v}</strong><small>${esc(sub)}</small></div></div>`).join("");
+    ["場次", rows.length.toLocaleString(), `${dates[0]} ~ ${dates.at(-1)}`],
+    ["平均觀眾", fmt(AVG), `中位數 ${fmt(rows.map(r => r.att).sort((a,b) => a-b)[Math.floor(rows.length/2)])}`],
+    ["單場最高", fmt(top.att), `${top.date} ${top.venue}`],
+    ["額滿場次", fullN == null ? "—" : fullN.toLocaleString(), fullN == null ? "無 is_full 欄位" : `占 ${(fullN / rows.length * 100).toFixed(1)}%`],
+    ["需追查", anom.length.toLocaleString(), "空白、0、異常大", anom.length > 0],
+  ].map(([k, v, sub, warn]) => `<div class="tile${warn ? " warn" : ""}"><span class="lbl">${k}</span><strong>${v}</strong><span class="sub" title="${esc(sub)}">${esc(sub)}</span></div>`).join("");
 
   factors = [
     ["星期幾", groupMean(rows, r => r.wdName, WD)],
@@ -377,10 +414,10 @@ function analyze() {
     .filter(Boolean).sort((a,b) => b.gap - a.gap);
   const maxGap = Math.max(...ranked.map(x => x.gap), 0.01);
   $("concl").innerHTML = ranked.map((x, n) => `<li tabindex="0" data-i="${x.i}" aria-label="查看${esc(x.t)}的圖表">
-      <span class="no">${n + 1}</span><span class="name">${esc(x.t)}</span>
+      <span class="n">${n + 1}</span><span class="name">${esc(x.t)}</span>
       <span class="bar"><span style="width:${x.gap / maxGap * 100}%"></span></span><span class="pct">${Math.round(x.gap * 100)}%</span>
       <span class="desc">最高「${esc(x.top.k)}」${fmt(x.top.mean)} 人（n=${x.top.n}） · 最低「${esc(x.low.k)}」${fmt(x.low.mean)} 人（n=${x.low.n}）</span></li>`).join("")
-    || `<li style="cursor:default">目前篩選下，沒有因素有兩組以上樣本數 ≥ 10，無法排序。</li>`;
+    || `<li style="cursor:default;display:block;color:var(--muted)">目前篩選下，沒有因素有兩組以上樣本數 ≥ 10，無法排序。</li>`;
   $("concl").querySelectorAll("li[data-i]").forEach(li => { const go = () => { $("factor").value = li.dataset.i; draw(+li.dataset.i);
     $("chart").scrollIntoView({ behavior:"smooth", block:"center" }); };
     li.addEventListener("click", go); li.addEventListener("keydown", e => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), go())); });
@@ -390,11 +427,11 @@ function analyze() {
       const full = vr.filter(r => r.is_full === "1").length;
       return { ...v, full, rate: full / vr.length, max: Math.max(...vr.map(r => r.att)) }; }).sort((a,b) => b.rate - a.rate || b.mean - a.mean);
     const maxRate = Math.max(...cap.map(c => c.rate), 0.01);
-    $("cap").innerHTML = `<p style="margin:0 0 12px;color:var(--muted)">額滿場次的觀眾數只是需求的下限：想進場的人更多，只是買不到票。額滿比例越高的球場，用平均人數比較時越會低估它的熱門程度。</p>
-      <table><thead><tr><th>球場</th><th class="num">場次</th><th class="num">平均</th><th class="num">最高</th><th class="num">額滿</th><th style="min-width:160px">額滿比例</th></tr></thead><tbody>` +
+    $("cap").innerHTML = `<p class="lead-in">額滿場次的觀眾數只是需求的下限：想進場的人更多，只是買不到票。額滿比例越高的球場，用平均人數比較時越會低估它的熱門程度。</p>
+      <table><thead><tr><th>球場</th><th class="num">場次</th><th class="num">平均</th><th class="num">最高</th><th class="num">額滿</th><th style="min-width:180px">額滿比例</th></tr></thead><tbody>` +
       cap.map(c => `<tr><td><b>${esc(c.k)}</b></td><td class="num">${c.n}</td><td class="num">${fmt(c.mean)}</td><td class="num">${fmt(c.max)}</td><td class="num">${c.full}</td>
-        <td><div class="meter"><div class="track"><span style="width:${c.rate / maxRate * 100}%"></span></div><span>${(c.rate*100).toFixed(1)}%</span></div></td></tr>`).join("") + "</tbody></table>";
-  } else $("cap").innerHTML = `<p style="margin:0;color:var(--muted)">資料中沒有 <code>is_full</code> 欄位，無法判斷額滿場次。</p>`;
+        <td><div class="meter"><div class="track"><span style="width:${c.rate / maxRate * 100}%"></span></div><em>${(c.rate*100).toFixed(1)}%</em></div></td></tr>`).join("") + "</tbody></table>";
+  } else $("cap").innerHTML = `<p class="lead-in" style="margin:0">資料中沒有 <code>is_full</code> 欄位，無法判斷額滿場次。</p>`;
 
   $("anom").innerHTML = anom.length
     ? `<table><thead><tr><th>日期</th><th>球場</th><th>對戰</th><th class="num">觀眾</th><th>狀態</th><th>標記</th></tr></thead><tbody>` +
@@ -403,6 +440,8 @@ function analyze() {
       `<p class="note">「異常大」= 超過該球場第 3 四分位數 + 3 倍四分位距（以目前篩選的場次計算）。請回官網該場頁面核對原因，例如閉門比賽、延賽、連假或資料缺漏。</p>`
     : `<p class="ok">✓ 沒有發現空白、0 或異常大的觀眾數。</p>`;
 }
+
+parse("sample.csv", false);
 </script>
 </body>
 </html>
