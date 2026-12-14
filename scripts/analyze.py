@@ -13,6 +13,7 @@ FIG, OUT = Path("figures"), Path("output")
 FIG.mkdir(exist_ok=True); OUT.mkdir(exist_ok=True)
 WD = ["一", "二", "三", "四", "五", "六", "日"]
 BLUE, GREY, ORANGE = "#2a6fb0", "#9aa5b1", "#d9822b"
+GROUPS = {}  # chart title -> [{k, mean, n}], reused by the slide deck
 
 
 def anomalies(g):
@@ -26,6 +27,7 @@ def anomalies(g):
 
 
 def bar(ax, s, n, title, color=BLUE):
+    GROUPS[title] = [{"k": str(k), "mean": round(float(v)), "n": int(c)} for k, v, c in zip(s.index, s.values, n.values)]
     ax.bar(s.index.astype(str), s.values, color=color)
     for i, (v, k) in enumerate(zip(s.values, n.values)):
         ax.text(i, v, f"{v:,.0f}\n(n={k})", ha="center", va="bottom", fontsize=7)
@@ -82,12 +84,13 @@ def charts(g):
 
     x = grouped(g, "matchup")
     fig, ax = plt.subplots(figsize=(7, 5))
+    GROUPS["對戰組合"] = [{"k": k, "mean": round(v), "n": int(c)} for k, v, c in zip(x.index, x["mean"], x["count"])]
     ax.barh(x.index[::-1], x["mean"][::-1], color=BLUE); ax.set_xlabel("平均觀眾人數"); ax.set_title("對戰組合", fontsize=11)
     save(fig, "matchup.png")
 
 
 FORMULA = ("np.log(attendance) ~ C(weekday) + C(day_night) + C(month) + C(year) + C(venue)"
-           " + C(home) + C(away) + is_holiday + rainy + temp_max + home_win_pct + away_win_pct")
+           " + C(home) + C(away) + is_holiday + rainy + temp_max + home_win10 + away_win10")
 
 
 def tobit(model, censored):
@@ -99,13 +102,24 @@ def tobit(model, censored):
                  + stats.norm.logsf(y[censored], mu[censored], s).sum())
     ols = model.fit()
     p0 = np.r_[ols.params.values, np.log(np.sqrt(ols.scale))]
-    r = optimize.minimize(nll, p0, method="BFGS", options={"maxiter": 5000})
+    r = optimize.minimize(nll, p0, method="L-BFGS-B", options={"maxiter": 50000, "maxfun": 500000})
     return pd.Series(r.x[:-1], index=ols.params.index), r
 
 
 def effects(params, prefix):
     return {k.split("[T.")[1].rstrip("]") if "[T." in k else k: round(float(np.expm1(v)) * 100, 1)
             for k, v in params.items() if k.startswith(prefix)}
+
+
+def gaps(avg):
+    """(highest - lowest group mean) / overall mean, groups with n >= 10 only."""
+    out = []
+    for t, d in GROUPS.items():
+        ok = [x for x in d if x["n"] >= 10]
+        if len(ok) >= 2:
+            hi, lo = max(ok, key=lambda x: x["mean"]), min(ok, key=lambda x: x["mean"])
+            out.append({"factor": t, "gap_pct": round((hi["mean"] - lo["mean"]) / avg * 100), "hi": hi, "lo": lo})
+    return sorted(out, key=lambda x: -x["gap_pct"])
 
 
 def main():
@@ -115,17 +129,25 @@ def main():
     played["is_holiday"] = (played.holiday.fillna("").ne("") & played.weekday.lt(5)).astype(int)
     played["rainy"] = (played.rain_mm >= 1).astype(int)
     charts(played)
-    # shortcut: IsFull is never set on the site, so "at capacity" = within 3% of the venue's max,
+    # shortcut: IsFull is set on only some sellouts (rarely in 2024), so also count games within 3% of the venue max,
     # counted only where that ceiling is hit 3+ times (a real cap, not one record game). Upgrade with official seat counts.
     near = played.attendance >= .97 * played.groupby("venue").attendance.transform("max")
     hits = near.groupby(played.venue).transform("sum")
     played["full"] = (played.is_full.astype(str) == "1") | (near & (hits >= 3))
 
-    d = played.dropna(subset=["home_win_pct", "away_win_pct", "rain_mm", "temp_max"])
+    d = played.dropna(subset=["home_win_pct", "away_win_pct", "rain_mm", "temp_max"]).copy()
+    d["home_win10"], d["away_win10"] = d.home_win_pct * 10, d.away_win_pct * 10  # effect per +0.100 win%
     model = smf.ols(FORMULA, d)
     ols = model.fit(cov_type="HC1")
     censored = d.loc[model.data.row_labels, "full"].values
     tb, r = tobit(model, censored)
+    # hidden demand at capacity games: E[y* | y* >= observed] under the Tobit fit, back on the people scale
+    mu, sig = model.exog[censored] @ tb.values, np.exp(r.x[-1])
+    obs = model.endog[censored]
+    z = (obs - mu) / sig
+    latent = mu + sig * stats.norm.pdf(z) / stats.norm.sf(z)
+    hidden = pd.DataFrame({"venue": d.loc[model.data.row_labels].venue.values[censored],
+                           "observed": np.exp(obs), "demand": np.exp(latent)})  # conservative: no lognormal mean correction
 
     ci = np.expm1(ols.conf_int()) * 100
     coef = pd.DataFrame({"pct": np.expm1(ols.params) * 100, "lo": ci[0], "hi": ci[1], "p": ols.pvalues,
@@ -133,11 +155,11 @@ def main():
     coef.to_csv(OUT / "regression.csv", encoding="utf-8-sig")
 
     # coefficient chart: % effect of each non-team, non-venue factor (one axis, CI whiskers)
-    keep = [k for k in coef.index if k.startswith(("C(weekday)", "C(day_night)", "is_holiday", "rainy", "temp_max", "home_win_pct", "away_win_pct"))]
+    keep = [k for k in coef.index if k.startswith(("C(weekday)", "C(day_night)", "is_holiday", "rainy", "temp_max", "home_win10", "away_win10"))]
     c = coef.loc[keep]
     label = {**{f"C(weekday)[T.{i}]": f"週{WD[i]}（相對週一）" for i in range(1, 7)},
              "C(day_night)[T.N]": "夜場（相對日場）", "is_holiday": "平日國定假日", "rainy": "雨量 1mm 以上",
-             "temp_max": "最高溫每 +1°C", "home_win_pct": "主隊勝率 +1.0（=+100%）", "away_win_pct": "客隊勝率 +1.0"}
+             "temp_max": "最高溫每 +1°C", "home_win10": "主隊勝率每 +0.100", "away_win10": "客隊勝率每 +0.100"}
     fig, ax = plt.subplots(figsize=(7, 4.2))
     yy = range(len(c))
     ax.errorbar(c.pct, yy, xerr=[c.pct - c.lo, c.hi - c.pct], fmt="o", color=BLUE, ecolor=GREY, capsize=3)
@@ -184,6 +206,12 @@ def main():
         "effects_ols": {label.get(k, k): coef.loc[k, ["pct", "lo", "hi", "p", "tobit_pct"]].round(1).tolist() for k in keep},
         "away_effects": effects(ols.params, "C(away)"), "month_effects": effects(ols.params, "C(month)"),
         "capacity": cap.reset_index().to_dict("records"),
+        "hidden_demand": {"games": len(hidden), "observed_mean": round(hidden.observed.mean()) if len(hidden) else None,
+                          "demand_mean": round(hidden.demand.mean()) if len(hidden) else None,
+                          "extra_pct": round((hidden.demand.sum() / hidden.observed.sum() - 1) * 100, 1) if len(hidden) else None,
+                          "by_venue": hidden.groupby("venue")[["observed", "demand"]].mean().round().astype(int).reset_index().to_dict("records")},
+        "full_weekend_share": round(float(played[played.full].weekday.ge(5).mean() * 100), 1) if played.full.any() else None,
+        "groups": GROUPS, "factor_gaps": gaps(played.attendance.mean()),
         "anomalies": a.assign(flag=a.flag)[["year", "game_sno", "date", "venue", "home", "away", "status_chi", "attendance", "flag"]].to_dict("records"),
     }
     (OUT / "results.json").write_text(json.dumps(res, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
