@@ -154,12 +154,12 @@
       <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg>
     </div>
     <div>
-      <h2>拖曳 CSV 到這裡，或選擇檔案</h2>
-      <p class="hint">資料只在你的瀏覽器中處理，不會上傳到任何伺服器。</p>
+      <h2>上傳你的 CSV，換成自己的資料</h2>
+      <p class="hint">下方已先載入範例資料，可直接用下拉選單操作。拖曳或選擇 CSV 檔即可換成你的資料；資料只在瀏覽器中處理，不會上傳。</p>
     </div>
     <div class="actions">
       <label class="btn primary" for="file">選擇 CSV 檔</label><input type="file" id="file" accept=".csv">
-      <button class="btn ghost" id="demo" type="button">用範例試跑</button>
+      <button class="btn ghost" id="demo" type="button">換回範例資料</button>
       <a class="btn ghost" href="sample.csv" download>下載範例</a>
     </div>
   </div>
@@ -239,10 +239,14 @@ let factors = [], chartObj = null, ALL = [], AVG = 0;
 const $ = id => document.getElementById(id);
 const fmt = n => Math.round(n).toLocaleString();
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
-const parse = src => Papa.parse(src, { header:true, skipEmptyLines:true, download: typeof src === "string", complete:r => run(r.data) });
+let SRC = "", SCROLL = false;
+const parse = (src, scroll = true) => { SCROLL = scroll; SRC = typeof src === "string" ? "範例資料（模擬）" : src.name;
+  Papa.parse(src, { header:true, skipEmptyLines:true, download: typeof src === "string", complete:r => run(r.data),
+    error:() => { $("err").textContent = "讀不到資料。請用網址開啟網站（https://cst1110.github.io/cpbl-attendance/），不要直接雙擊 HTML 檔。"; } }); };
 
 $("file").addEventListener("change", e => e.target.files[0] && parse(e.target.files[0]));
 $("demo").addEventListener("click", () => parse("sample.csv"));
+parse("sample.csv", false);
 const drop = $("drop");
 ["dragenter","dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
 ["dragleave","drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
@@ -312,7 +316,7 @@ function run(raw) {
   $("fDay").value = "";
   $("out").classList.remove("hidden");
   analyze();
-  $("out").scrollIntoView({ behavior:"smooth" });
+  if (SCROLL) $("out").scrollIntoView({ behavior:"smooth" });
 }
 
 const FILTERS = [["fYear","year","球季"], ["fHome","home","主隊"], ["fVenue","venue","球場"], ["fDay","dayType","日期"]];
@@ -321,7 +325,7 @@ $("reset").addEventListener("click", () => { FILTERS.forEach(([id]) => $(id).val
 
 function analyze() {
   const all = ALL.filter(r => FILTERS.every(([id, col]) => !$(id).value || r[col] === $(id).value));
-  $("chips").innerHTML = FILTERS.filter(([id]) => $(id).value)
+  $("chips").innerHTML = `<span class="chip">資料：<b>${esc(SRC)}</b></span>` + FILTERS.filter(([id]) => $(id).value)
     .map(([id, , name]) => `<span class="chip">${name}：<b>${esc($(id).selectedOptions[0].text)}</b></span>`).join("");
 
   // data checks: blank / 0 / abnormally large per venue (Q3 + 3*IQR)
